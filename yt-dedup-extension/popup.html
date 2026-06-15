@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>YT Deduplicator</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      width: 320px;
+      background: #0f0f0f;
+      color: #f1f1f1;
+      font-family: 'Roboto', -apple-system, sans-serif;
+      font-size: 13px;
+      overflow: hidden;
+    }
+    .header {
+      background: #161616;
+      border-bottom: 1px solid #272727;
+      padding: 14px 16px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .logo {
+      width: 28px; height: 28px;
+      background: #ff0000;
+      border-radius: 6px;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .header-text h1 { font-size: 13px; font-weight: 600; color: #f1f1f1; }
+    .header-text p  { font-size: 11px; color: #aaa; margin-top: 1px; }
+
+    .body { padding: 16px; min-height: 80px; }
+
+    /* All states hidden by default — JS shows the right one */
+    .state { display: none; }
+
+    #state-not-playlist { text-align: center; padding: 20px 10px; }
+    #state-not-playlist .icon { font-size: 32px; margin-bottom: 10px; }
+    #state-not-playlist p { color: #aaa; font-size: 12px; line-height: 1.6; }
+    #state-not-playlist strong { color: #f1f1f1; display: block; font-size: 13px; margin-bottom: 4px; }
+
+    .scan-btn {
+      width: 100%; background: #ff0000; color: #fff; border: none;
+      border-radius: 6px; padding: 10px 0; font-size: 13px; font-weight: 600;
+      cursor: pointer; transition: background 0.15s;
+    }
+    .scan-btn:hover { background: #cc0000; }
+    .scan-btn:disabled { background: #333; color: #666; cursor: not-allowed; }
+    #state-ready p { font-size: 11px; color: #666; margin-top: 10px; text-align: center; }
+
+    .progress-wrap { margin-bottom: 12px; }
+    .progress-label { display: flex; justify-content: space-between; color: #aaa; font-size: 11px; margin-bottom: 6px; }
+    .progress-bar-bg { background: #272727; border-radius: 3px; height: 4px; overflow: hidden; }
+    .progress-bar-fill { background: #ff0000; height: 100%; width: 0%; border-radius: 3px; transition: width 0.3s ease; }
+    .spinner-row { display: flex; align-items: center; gap: 8px; color: #aaa; font-size: 12px; }
+    .spinner {
+      width: 14px; height: 14px;
+      border: 2px solid #333; border-top-color: #ff0000;
+      border-radius: 50%; animation: spin 0.7s linear infinite; flex-shrink: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .result-card {
+      background: #161616; border: 1px solid #5c3a1a;
+      border-radius: 8px; padding: 14px; margin-bottom: 12px;
+    }
+    .result-stat { display: flex; align-items: baseline; gap: 6px; margin-bottom: 6px; }
+    .result-number { font-size: 28px; font-weight: 700; color: #ff4444; line-height: 1; }
+    .result-label { font-size: 11px; color: #aaa; line-height: 1.3; }
+    .duplicate-list { margin-top: 10px; max-height: 140px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #333 transparent; }
+    .duplicate-item { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid #1e1e1e; }
+    .duplicate-item:last-child { border-bottom: none; }
+    .dup-thumb { width: 36px; height: 20px; border-radius: 3px; object-fit: cover; background: #222; flex-shrink: 0; }
+    .dup-info { flex: 1; overflow: hidden; }
+    .dup-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #e0e0e0; font-size: 11px; }
+    .dup-count { font-size: 10px; color: #ff6666; margin-top: 1px; }
+    .remove-btn {
+      width: 100%; background: transparent; color: #ff4444;
+      border: 1px solid #ff4444; border-radius: 6px; padding: 9px 0;
+      font-size: 13px; font-weight: 600; cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+    .remove-btn:hover { background: #ff4444; color: #fff; }
+    .remove-btn:disabled { border-color: #333; color: #555; cursor: not-allowed; }
+
+    #state-clean { text-align: center; padding: 10px 0; }
+    .clean-icon { font-size: 36px; margin-bottom: 8px; }
+    .clean-title { font-size: 14px; font-weight: 600; color: #4caf50; margin-bottom: 4px; }
+    .clean-sub { font-size: 11px; color: #aaa; }
+
+    #state-done { text-align: center; padding: 10px 0; }
+    .done-icon { font-size: 36px; margin-bottom: 8px; }
+    .done-title { font-size: 14px; font-weight: 600; color: #f1f1f1; margin-bottom: 4px; }
+    .done-sub { font-size: 11px; color: #aaa; line-height: 1.5; }
+
+    .footer {
+      border-top: 1px solid #1e1e1e; padding: 10px 16px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .footer-note { font-size: 10px; color: #555; }
+    .reset-link { font-size: 10px; color: #666; background: none; border: none; cursor: pointer; text-decoration: underline; }
+    .reset-link:hover { color: #aaa; }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <div class="logo">
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+        <path d="M2 3.5C2 2.67 2.67 2 3.5 2h7C11.33 2 12 2.67 12 3.5v7c0 .83-.67 1.5-1.5 1.5h-7C2.67 12 2 11.33 2 10.5v-7z" fill="white" opacity="0.2"/>
+        <path d="M6 5l3.5 2L6 9V5z" fill="white"/>
+      </svg>
+    </div>
+    <div class="header-text">
+      <h1>Playlist Deduplicator</h1>
+      <p>Remove duplicate videos instantly</p>
+    </div>
+  </div>
+
+  <div class="body">
+
+    <div id="state-not-playlist" class="state">
+      <div class="icon">📋</div>
+      <strong>Open a YouTube playlist first</strong>
+      <p>Navigate to a YouTube playlist page, then click the extension icon.</p>
+    </div>
+
+    <div id="state-ready" class="state">
+      <button class="scan-btn" id="btn-scan">🔍 Scan for Duplicates</button>
+      <p>Scans every video and finds exact duplicates by video ID.</p>
+    </div>
+
+    <div id="state-scanning" class="state">
+      <div class="progress-wrap">
+        <div class="progress-label">
+          <span id="scan-label">Loading playlist…</span>
+          <span id="scan-pct">0%</span>
+        </div>
+        <div class="progress-bar-bg">
+          <div class="progress-bar-fill" id="progress-fill"></div>
+        </div>
+      </div>
+      <div class="spinner-row">
+        <div class="spinner"></div>
+        <span id="scan-detail">Scrolling to load all videos…</span>
+      </div>
+    </div>
+
+    <div id="state-results" class="state">
+      <div class="result-card">
+        <div class="result-stat">
+          <span class="result-number" id="dup-count">0</span>
+          <span class="result-label">duplicate entries<br>found in playlist</span>
+        </div>
+        <div class="duplicate-list" id="dup-list"></div>
+      </div>
+      <button class="remove-btn" id="btn-remove">🗑 Remove All Duplicates</button>
+    </div>
+
+    <div id="state-clean" class="state">
+      <div class="clean-icon">✅</div>
+      <div class="clean-title">Playlist is clean!</div>
+      <div class="clean-sub">No duplicate videos found.</div>
+    </div>
+
+    <div id="state-done" class="state">
+      <div class="done-icon">🎉</div>
+      <div class="done-title">Done!</div>
+      <div class="done-sub" id="done-msg">Duplicates removed successfully.</div>
+    </div>
+
+  </div>
+
+  <div class="footer">
+    <span class="footer-note">Works on your playlists only</span>
+    <button class="reset-link" id="btn-reset" style="display:none">↩ Start over</button>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
